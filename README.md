@@ -1,8 +1,9 @@
 # bazel-static-diff
 
 Maps changed files to the Bazel packages they can affect **without running Bazel**.
-It reads `BUILD` and `.bzl` files as text, so it answers in milliseconds even on a
-large monorepo where `bazel query rdeps(...)` or hash-based tools need minutes.
+It parses `BUILD` and `.bzl` files with the official Starlark parser
+([buildtools](https://github.com/bazel-contrib/buildtools)), so it answers in
+milliseconds where `bazel query rdeps(...)` or hash-based tools need a loaded graph.
 
 ```mermaid
 flowchart LR
@@ -42,6 +43,23 @@ git diff --name-only origin/main... | bazel-static-diff -root .
 
 Output is one target pattern per line. Empty output means nothing to build.
 
+If your Bazel C toolchain is broken (e.g. `'stdlib.h' file not found` while building
+the Go stdlib on macOS), add `--@@rules_go+//go/config:pure`: the tool needs no cgo.
+
+## Speed
+
+bazelbuild/bazel checkout (~15k files, ~660 `BUILD`/`.bzl`), Apple M-series, end to end:
+
+| Version | Time |
+|---|---|
+| regex scan + tree walk | ~330 ms |
+| Starlark parser + tree walk | ~250 ms |
+| + file list from `git ls-files` | ~170 ms |
+| + parallel read/parse | **~90 ms** |
+
+Parsing is ~5% of the run; the rest is file-system calls. Run the benchmark on any
+checkout with `CORPUS=/path/to/repo go test -run x -bench Scan .`.
+
 ## Rules
 
 | Change | Result |
@@ -55,11 +73,12 @@ Output is one target pattern per line. Empty output means nothing to build.
 ## Limits
 
 It over-approximates on purpose: an extra package costs CI time, a missed one skips a test.
-Still, a text scan cannot see:
+Still, a static scan cannot see:
 
 - labels built at load time (string concatenation in macros, `Label()` of computed names)
 - changes inside external repositories (`@repo//...` labels are ignored)
 - `glob()` reaching across a package boundary that was just added or removed
+- untracked files, when the root is a git checkout (the file list comes from `git ls-files`)
 
 Keep a full `//...` run on the main branch as the safety net.
 

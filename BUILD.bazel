@@ -4,6 +4,7 @@ go_library(
     name = "lib",
     srcs = ["main.go"],
     importpath = "github.com/tructxn/bazel-static-diff",
+    deps = ["@com_github_bazel_contrib_buildtools_v10//build"],
 )
 
 go_binary(

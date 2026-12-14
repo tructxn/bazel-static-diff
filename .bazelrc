@@ -1,0 +1,2 @@
+# The tool is pure Go: building without cgo keeps it independent of the host C toolchain.
+common --@rules_go//go/config:pure
